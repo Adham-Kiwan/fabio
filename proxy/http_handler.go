@@ -33,17 +33,20 @@ func newHTTPProxy(target *url.URL, tr http.RoundTripper, flush time.Duration) ht
 				req.Out.Header.Set("X-Forwarded-For", xff)
 			}
 
-			// Preserve X-Forwarded-Proto from inbound request.
+			// Preserve X-Forwarded-Proto, X-Forwarded-Host and Forwarded. Rewrite
+			// removes them from the outbound request, while the inbound request
+			// holds the values which addHeaders() kept or set.
 			// This is secure only if deployed behind a trusted reverse proxy.
-			xfp := req.In.Header.Get("X-Forwarded-Proto")
+			preserved := []string{"X-Forwarded-Proto", "X-Forwarded-Host", "Forwarded"}
 
 			// SetXForwarded will handle X-Forwarded-For (append), X-Forwarded-Host, and X-Forwarded-Proto
-			// Other headers (X-Forwarded-Port, X-Forwarded-Prefix, Forwarded) are already set by addHeaders()
+			// Other headers (X-Forwarded-Port, X-Forwarded-Prefix) are already set by addHeaders()
 			req.SetXForwarded()
 
-			// Restore X-Forwarded-Proto.
-			if xfp != "" {
-				req.Out.Header.Set("X-Forwarded-Proto", xfp)
+			for _, name := range preserved {
+				if value := req.In.Header.Get(name); value != "" {
+					req.Out.Header.Set(name, value)
+				}
 			}
 		},
 		FlushInterval: flush,
